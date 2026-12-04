@@ -1,17 +1,19 @@
 /**
- * Draws the README's buttons as SVG, styled after the ones on eriklarson.dev.
- * A README can't carry CSS or scripts, so an image is the only way to get the
- * site's type and buttons onto the profile.
+ * Draws the README as SVG, styled after eriklarson.dev: the stat row, the stack
+ * strip, and the buttons. A README can't carry CSS or scripts, so an image is the
+ * only way to get the site's type and buttons onto the profile, and the only way
+ * to make a row of boxes keep a set width: GitHub sizes a table to its text.
  *
  *   node scripts/build-assets.mjs
  *
  * Each file carries both themes and switches on prefers-color-scheme inside
  * itself, so it follows the system's color mode wherever it's shown. <picture>
- * can't do that here: the README wraps each image in a link, and a browser only
+ * can't do that here: GitHub wraps each image in a link, and a browser only
  * reads a <picture>'s sources when the <img> is its direct child.
  *
- * Geist Mono is embedded in each file that sets text, since an SVG shown as an
- * image can't load a font from anywhere else.
+ * Geist and Geist Mono are embedded in each file that sets text, since an SVG
+ * shown as an image can't load a font from anywhere else. Brand marks are
+ * fetched at build time and drawn in one color, like the site's social rail.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 
@@ -38,11 +40,59 @@ const ICON_BUTTONS = [
   }
 ]
 
+// The stat row, in the order the site's home page gives it.
+const STATS = [
+  { label: 'experience', lines: ['13 years'] },
+  { label: 'currently', lines: ['Lead engineer', 'at VERA'] },
+  { label: 'focus', lines: ['Product engineering', '& cloud infrastructure'] },
+  { label: 'based in', lines: ['Orlando, Florida'] }
+]
+
+// The stack strip. Marks come from Simple Icons (CC0) where it has them; Amazon
+// and Microsoft had theirs taken out of it, so AWS, Azure and C# come from
+// Devicon (MIT) instead. Both are pinned so a rebuild draws the same marks.
+const simpleIcon = slug => `https://cdn.jsdelivr.net/npm/simple-icons@16.39.0/icons/${slug}.svg`
+const devicon = path => `https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/${path}.svg`
+const STACK = [
+  ['TypeScript', simpleIcon('typescript')],
+  ['React', simpleIcon('react')],
+  ['Next.js', simpleIcon('nextdotjs')],
+  ['Vue', simpleIcon('vuedotjs')],
+  ['Nuxt', simpleIcon('nuxt')],
+  ['Tailwind CSS', simpleIcon('tailwindcss')],
+  ['Node.js', simpleIcon('nodedotjs')],
+  ['Express', simpleIcon('express')],
+  ['NestJS', simpleIcon('nestjs')],
+  ['Python', simpleIcon('python')],
+  ['FastAPI', simpleIcon('fastapi')],
+  ['PHP', simpleIcon('php')],
+  ['WordPress', simpleIcon('wordpress')],
+  ['PostgreSQL', simpleIcon('postgresql')],
+  ['MongoDB', simpleIcon('mongodb')],
+  ['Redis', simpleIcon('redis')],
+  ['AWS', devicon('amazonwebservices/amazonwebservices-plain-wordmark')],
+  ['Azure', devicon('azure/azure-plain')],
+  ['Terraform', simpleIcon('terraform')],
+  ['Docker', simpleIcon('docker')],
+  ['GitHub Actions', simpleIcon('githubactions')],
+  ['C#', devicon('csharp/csharp-plain')],
+  ['.NET', simpleIcon('dotnet')],
+  ['Unity', simpleIcon('unity')]
+]
+
+// The stat row and the stack strip are laid on one grid of square tiles, twelve
+// across, so they come out the same width and a stat cell's edges fall on the
+// stack's. The extra pixel is the closing border.
+const TILE = 60
+const COLUMNS = 12
+const GRID_WIDTH = TILE * COLUMNS + 1
+
 // The site's tokens (src/styles.css), less the ones nothing here draws with.
 const THEMES = {
   light: {
     background: '#ffffff',
     foreground: '#171717',
+    mutedForeground: '#404040',
     primary: '#0a0a0a',
     primaryForeground: '#ffffff',
     input: '#d4d4d4'
@@ -50,6 +100,7 @@ const THEMES = {
   dark: {
     background: '#0a0a0a',
     foreground: '#e8e8e8',
+    mutedForeground: '#bababa',
     primary: '#ffffff',
     primaryForeground: '#0a0a0a',
     input: '#3a3a3a'
@@ -66,29 +117,54 @@ const MONO_ADVANCE = 0.6
 // Sentence case wants less air between letters than the site's uppercase labels.
 const TRACKING = 0.04
 
+async function get(url) {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
+  return res
+}
+
+const woff2 = async url => Buffer.from(await (await get(url)).arrayBuffer()).toString('base64')
+
 // Pinned to the version the site builds with.
-const res = await fetch(
-  'https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.3.0/files/geist-mono-latin-wght-normal.woff2'
-)
-if (!res.ok) throw new Error(`Geist Mono: HTTP ${res.status}`)
-const mono = Buffer.from(await res.arrayBuffer()).toString('base64')
+const FONTS = {
+  'Geist Mono': await woff2(
+    'https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono@5.3.0/files/geist-mono-latin-wght-normal.woff2'
+  ),
+  Geist: await woff2(
+    'https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.3.0/files/geist-latin-wght-normal.woff2'
+  )
+}
+
+/** A brand mark: its one path, and the side of the square it's drawn in. */
+async function brandMark(url) {
+  const text = await (await get(url)).text()
+  const box = text.match(/viewBox="0 0 (\d+) \1"/)
+  const paths = [...text.matchAll(/<path[^>]* d="([^"]+)"/g)].map(match => match[1])
+  if (!box || paths.length !== 1) throw new Error(`${url}: expected one path in a square viewBox`)
+  return { side: Number(box[1]), path: paths[0] }
+}
+
+const marks = await Promise.all(STACK.map(([, url]) => brandMark(url)))
 
 const escape = text =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /**
  * A class per token for fill (.f-name) and stroke (.s-name), light by default
- * and dark when the system asks for it.
+ * and dark when the system asks for it, plus the named fonts.
  */
-function themeStyle({ withFont = false } = {}) {
+function themeStyle({ fonts = [] } = {}) {
   const rules = tokens =>
     Object.entries(tokens)
       .map(([name, color]) => `.f-${name}{fill:${color}}.s-${name}{stroke:${color}}`)
       .join('')
-  const font = withFont
-    ? `@font-face{font-family:'Geist Mono';src:url(data:font/woff2;base64,${mono}) format('woff2');font-weight:100 900}`
-    : ''
-  return `<style>${font}${rules(THEMES.light)}@media (prefers-color-scheme:dark){${rules(THEMES.dark)}}</style>`
+  const faces = fonts
+    .map(
+      name =>
+        `@font-face{font-family:'${name}';src:url(data:font/woff2;base64,${FONTS[name]}) format('woff2');font-weight:100 900}`
+    )
+    .join('')
+  return `<style>${faces}${rules(THEMES.light)}@media (prefers-color-scheme:dark){${rules(THEMES.dark)}}</style>`
 }
 
 function svg({ width, height, title, body }) {
@@ -98,6 +174,28 @@ function svg({ width, height, title, body }) {
     body,
     '</svg>\n'
   ].join('')
+}
+
+/**
+ * The outline and dividers of a grid of cells, each line on a whole pixel. The
+ * fill keeps whatever is drawn on it legible if the page and the system disagree
+ * about the color mode.
+ */
+function gridLines({ columns, rows, cellWidth, cellHeight }) {
+  const width = columns * cellWidth + 1
+  const height = rows * cellHeight + 1
+  const lines = [
+    `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" class="f-background s-input"/>`
+  ]
+  for (let c = 1; c < columns; c++) {
+    const x = c * cellWidth + 0.5
+    lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${height}" class="s-input"/>`)
+  }
+  for (let r = 1; r < rows; r++) {
+    const y = r * cellHeight + 0.5
+    lines.push(`<line x1="0" y1="${y}" x2="${width}" y2="${y}" class="s-input"/>`)
+  }
+  return lines.join('')
 }
 
 /** The site's primary button: solid ink, square, with the icon in a divided cell. */
@@ -114,7 +212,7 @@ function siteButton({ label }) {
     height,
     title: label,
     body: [
-      themeStyle({ withFont: true }),
+      themeStyle({ fonts: ['Geist Mono'] }),
       `<rect width="${width}" height="${height}" class="f-primary"/>`,
       `<text x="20" y="${height / 2 + 4.2}" class="f-primaryForeground" font-family="'Geist Mono'" font-size="${size}" font-weight="${WEIGHT_NORMAL}" letter-spacing="${TRACKING * size}">${escape(label)}</text>`,
       `<line x1="${divider + 0.5}" y1="0" x2="${divider + 0.5}" y2="${height}" class="s-primaryForeground" stroke-opacity="0.25"/>`,
@@ -142,9 +240,68 @@ function iconButton({ title, path }) {
   })
 }
 
+/** The stat row: four cells, each three tiles wide, a mono label over a line or two. */
+function statRow() {
+  const cellWidth = (TILE * COLUMNS) / STATS.length
+  const pad = 16
+  const labelSize = 12
+  const valueSize = 14
+  const leading = 20
+  const labelBaseline = 28
+  const valueBaseline = 52
+  const lineCount = Math.max(...STATS.map(stat => stat.lines.length))
+  const cellHeight = valueBaseline + (lineCount - 1) * leading + leading
+
+  const cells = STATS.flatMap(({ label, lines }, i) => {
+    const x = i * cellWidth + pad
+    return [
+      `<text x="${x}" y="${labelBaseline}" class="f-mutedForeground" font-family="'Geist Mono'" font-size="${labelSize}" font-weight="${WEIGHT_NORMAL}" letter-spacing="${TRACKING * labelSize}">${escape(label)}</text>`,
+      ...lines.map(
+        (line, j) =>
+          `<text x="${x}" y="${valueBaseline + j * leading}" class="f-foreground" font-family="Geist" font-size="${valueSize}">${escape(line)}</text>`
+      )
+    ]
+  })
+
+  return svg({
+    width: GRID_WIDTH,
+    height: cellHeight + 1,
+    title: STATS.map(({ label, lines }) => `${label}: ${lines.join(' ')}`).join(' · '),
+    body: [
+      themeStyle({ fonts: ['Geist', 'Geist Mono'] }),
+      gridLines({ columns: STATS.length, rows: 1, cellWidth, cellHeight }),
+      ...cells
+    ].join('')
+  })
+}
+
+/** The stack strip: a brand mark centred in each tile, plain ink on the page's ground. */
+function stackStrip() {
+  const icon = 24
+  const rows = Math.ceil(STACK.length / COLUMNS)
+  const tiles = marks.map(({ side, path }, i) => {
+    const x = (i % COLUMNS) * TILE + (TILE + 1 - icon) / 2
+    const y = Math.floor(i / COLUMNS) * TILE + (TILE + 1 - icon) / 2
+    return `<g transform="translate(${x} ${y}) scale(${icon / side})"><path d="${path}" class="f-primary"/></g>`
+  })
+
+  return svg({
+    width: GRID_WIDTH,
+    height: rows * TILE + 1,
+    title: STACK.map(([title]) => title).join(', '),
+    body: [
+      themeStyle(),
+      gridLines({ columns: COLUMNS, rows, cellWidth: TILE, cellHeight: TILE }),
+      ...tiles
+    ].join('')
+  })
+}
+
 await mkdir(OUT, { recursive: true })
 
 const files = [
+  ['stats.svg', statRow()],
+  ['stack.svg', stackStrip()],
   [`button-${SITE_BUTTON.slug}.svg`, siteButton(SITE_BUTTON)],
   ...ICON_BUTTONS.map(item => [`button-${item.slug}.svg`, iconButton(item)])
 ]
