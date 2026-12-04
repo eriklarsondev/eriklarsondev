@@ -177,23 +177,19 @@ function svg({ width, height, title, body }) {
 }
 
 /**
- * The outline and dividers of a grid of cells, each line on a whole pixel. The
- * fill keeps whatever is drawn on it legible if the page and the system disagree
- * about the color mode.
+ * The dividers inside a band of cells whose top edge is `top` pixels down, each
+ * line on a whole pixel. The outline is drawn once, around the whole panel.
  */
-function gridLines({ columns, rows, cellWidth, cellHeight }) {
-  const width = columns * cellWidth + 1
-  const height = rows * cellHeight + 1
-  const lines = [
-    `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" class="f-background s-input"/>`
-  ]
+function dividers({ top, columns, rows, cellWidth, cellHeight }) {
+  const bottom = top + rows * cellHeight + 1
+  const lines = []
   for (let c = 1; c < columns; c++) {
     const x = c * cellWidth + 0.5
-    lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${height}" class="s-input"/>`)
+    lines.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" class="s-input"/>`)
   }
   for (let r = 1; r < rows; r++) {
-    const y = r * cellHeight + 0.5
-    lines.push(`<line x1="0" y1="${y}" x2="${width}" y2="${y}" class="s-input"/>`)
+    const y = top + r * cellHeight + 0.5
+    lines.push(`<line x1="0" y1="${y}" x2="${GRID_WIDTH}" y2="${y}" class="s-input"/>`)
   }
   return lines.join('')
 }
@@ -241,16 +237,16 @@ function iconButton({ title, path }) {
 }
 
 /** The stat row: four cells, each three tiles wide, a mono label over a line or two. */
-function statRow() {
+function statBand(top) {
   const cellWidth = (TILE * COLUMNS) / STATS.length
   const pad = 16
   const labelSize = 12
   const valueSize = 14
   const leading = 20
-  const labelBaseline = 28
-  const valueBaseline = 52
+  const labelBaseline = top + 28
+  const valueBaseline = top + 52
   const lineCount = Math.max(...STATS.map(stat => stat.lines.length))
-  const cellHeight = valueBaseline + (lineCount - 1) * leading + leading
+  const height = 52 + lineCount * leading
 
   const cells = STATS.flatMap(({ label, lines }, i) => {
     const x = i * cellWidth + pad
@@ -263,36 +259,55 @@ function statRow() {
     ]
   })
 
-  return svg({
-    width: GRID_WIDTH,
-    height: cellHeight + 1,
+  return {
+    height,
     title: STATS.map(({ label, lines }) => `${label}: ${lines.join(' ')}`).join(' · '),
     body: [
-      themeStyle({ fonts: ['Geist', 'Geist Mono'] }),
-      gridLines({ columns: STATS.length, rows: 1, cellWidth, cellHeight }),
+      dividers({ top, columns: STATS.length, rows: 1, cellWidth, cellHeight: height }),
       ...cells
     ].join('')
-  })
+  }
 }
 
 /** The stack strip: a brand mark centred in each tile, plain ink on the page's ground. */
-function stackStrip() {
+function stackBand(top) {
   const icon = 24
   const rows = Math.ceil(STACK.length / COLUMNS)
   const tiles = marks.map(({ side, path }, i) => {
     const x = (i % COLUMNS) * TILE + (TILE + 1 - icon) / 2
-    const y = Math.floor(i / COLUMNS) * TILE + (TILE + 1 - icon) / 2
+    const y = top + Math.floor(i / COLUMNS) * TILE + (TILE + 1 - icon) / 2
     return `<g transform="translate(${x} ${y}) scale(${icon / side})"><path d="${path}" class="f-primary"/></g>`
   })
 
+  return {
+    height: rows * TILE,
+    title: STACK.map(([title]) => title).join(', '),
+    body: [dividers({ top, columns: COLUMNS, rows, cellWidth: TILE, cellHeight: TILE }), ...tiles].join('')
+  }
+}
+
+/**
+ * The stat row over the stack strip, as one panel: a single outline, and one
+ * shared line between the two where each would otherwise draw its own edge.
+ * They're one image because GitHub sets images inline, which leaves a gap under
+ * each one that a README can't take out. The fill keeps everything on it legible
+ * if the page and the system disagree about the color mode.
+ */
+function overview() {
+  const stats = statBand(0)
+  const stack = stackBand(stats.height)
+  const height = stats.height + stack.height + 1
+
   return svg({
     width: GRID_WIDTH,
-    height: rows * TILE + 1,
-    title: STACK.map(([title]) => title).join(', '),
+    height,
+    title: `${stats.title}. Stack: ${stack.title}`,
     body: [
-      themeStyle(),
-      gridLines({ columns: COLUMNS, rows, cellWidth: TILE, cellHeight: TILE }),
-      ...tiles
+      themeStyle({ fonts: ['Geist', 'Geist Mono'] }),
+      `<rect x="0.5" y="0.5" width="${GRID_WIDTH - 1}" height="${height - 1}" class="f-background s-input"/>`,
+      `<line x1="0" y1="${stats.height + 0.5}" x2="${GRID_WIDTH}" y2="${stats.height + 0.5}" class="s-input"/>`,
+      stats.body,
+      stack.body
     ].join('')
   })
 }
@@ -300,8 +315,7 @@ function stackStrip() {
 await mkdir(OUT, { recursive: true })
 
 const files = [
-  ['stats.svg', statRow()],
-  ['stack.svg', stackStrip()],
+  ['overview.svg', overview()],
   [`button-${SITE_BUTTON.slug}.svg`, siteButton(SITE_BUTTON)],
   ...ICON_BUTTONS.map(item => [`button-${item.slug}.svg`, iconButton(item)])
 ]

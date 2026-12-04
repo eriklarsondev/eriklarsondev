@@ -1,8 +1,7 @@
 <div align="center">
 
 <p>
-<img src="https://raw.githubusercontent.com/eriklarsondev/eriklarsondev/main/assets/stats.svg" width="721" alt="Experience: 13 years · Currently: Lead engineer at VERA · Focus: Product engineering & cloud infrastructure · Based in: Orlando, Florida"><br>
-<img src="https://raw.githubusercontent.com/eriklarsondev/eriklarsondev/main/assets/stack.svg" width="721" alt="TypeScript, React, Next.js, Vue, Nuxt, Tailwind CSS, Node.js, Express, NestJS, Python, FastAPI, PHP, WordPress, PostgreSQL, MongoDB, Redis, AWS, Azure, Terraform, Docker, GitHub Actions, C#, .NET, Unity">
+<img src="https://raw.githubusercontent.com/eriklarsondev/eriklarsondev/main/assets/overview.svg" width="721" alt="Experience: 13 years · Currently: Lead engineer at VERA · Focus: Product engineering & cloud infrastructure · Based in: Orlando, Florida. Stack: TypeScript, React, Next.js, Vue, Nuxt, Tailwind CSS, Node.js, Express, NestJS, Python, FastAPI, PHP, WordPress, PostgreSQL, MongoDB, Redis, AWS, Azure, Terraform, Docker, GitHub Actions, C#, .NET, Unity">
 </p>
 
 <a href="https://eriklarson.dev"><img src="https://raw.githubusercontent.com/eriklarsondev/eriklarsondev/main/assets/button-website.svg" height="44" hspace="4" alt="eriklarson.dev"></a>
