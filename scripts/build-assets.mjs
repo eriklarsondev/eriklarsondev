@@ -1,7 +1,7 @@
 /**
- * Draws the README's typed heading and buttons as SVG, styled after the ones on
- * eriklarson.dev. A README can't carry CSS or scripts, so an image is the only
- * way to get the site's type, motion, and buttons onto the profile.
+ * Draws the README's buttons as SVG, styled after the ones on eriklarson.dev.
+ * A README can't carry CSS or scripts, so an image is the only way to get the
+ * site's type and buttons onto the profile.
  *
  *   node scripts/build-assets.mjs
  *
@@ -16,24 +16,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 
 const OUT = new URL('../assets/', import.meta.url)
-
-// The site's hero titles, in its order.
-const TITLES = [
-  'Engineering Lead',
-  'Full-Stack Engineer',
-  'Cloud Engineer',
-  'API Architect',
-  'Team Mentor',
-  'WordPress Engineer'
-]
-
-// The site's TypedHeading timings: a slow type, a long hold on the finished
-// title, a quick delete. The gap is the beat the line sits empty between titles.
-const TYPE_MS = 100
-const BACK_MS = 30
-const HOLD_MS = 3000
-const START_MS = 600
-const GAP_MS = 400
 
 const SITE_BUTTON = { slug: 'website', label: 'eriklarson.dev' }
 
@@ -57,24 +39,20 @@ const ICON_BUTTONS = [
 ]
 
 // The site's tokens (src/styles.css), less the ones nothing here draws with.
-// The heading is the exception: it sits in the README's own text, so it takes
-// GitHub's text colors rather than the site's.
 const THEMES = {
   light: {
     background: '#ffffff',
     foreground: '#171717',
     primary: '#0a0a0a',
     primaryForeground: '#ffffff',
-    input: '#d4d4d4',
-    heading: '#1f2328'
+    input: '#d4d4d4'
   },
   dark: {
     background: '#0a0a0a',
     foreground: '#e8e8e8',
     primary: '#ffffff',
     primaryForeground: '#0a0a0a',
-    input: '#3a3a3a',
-    heading: '#e6edf3'
+    input: '#3a3a3a'
   }
 }
 
@@ -122,63 +100,6 @@ function svg({ width, height, title, body }) {
   ].join('')
 }
 
-/**
- * Types each title in turn, centred, then deletes it — the site's TypedHeading
- * without the script. Each title sits under a clip whose width steps a character
- * at a time, driven by SMIL, which runs inside an image where CSS can't count
- * characters.
- */
-function typedHeading() {
-  const width = 360
-  const height = 40
-  const size = 22
-  const char = size * MONO_ADVANCE
-
-  // Lay the titles end to end on one timeline, then loop it.
-  let clock = START_MS
-  const windows = TITLES.map(title => {
-    const start = clock
-    clock += title.length * TYPE_MS + HOLD_MS + title.length * BACK_MS + GAP_MS
-    return { title, start }
-  })
-  const total = clock
-
-  const clips = []
-  const lines = []
-  windows.forEach(({ title, start }, i) => {
-    const n = title.length
-    const x = (width - n * char) / 2
-    const steps = [[0, 0]]
-    for (let k = 0; k <= n; k++) steps.push([start + k * TYPE_MS, k * char])
-    const held = start + n * TYPE_MS + HOLD_MS
-    for (let k = 1; k <= n; k++) steps.push([held + k * BACK_MS, (n - k) * char])
-
-    // The first step is 0 at 0, which the window's own start repeats; keep one.
-    const unique = steps.filter(([t], j) => j === 0 || t > steps[j - 1][0])
-    const keyTimes = unique.map(([t]) => (t / total).toFixed(6)).join(';')
-    const values = unique.map(([, w]) => w.toFixed(2)).join(';')
-
-    // The first title is drawn in full when nothing animates — a thumbnail, or
-    // a renderer without SMIL — so a still image still says something.
-    const still = i === 0 ? n * char : 0
-    clips.push(
-      `<clipPath id="t${i}"><rect x="${x}" y="0" width="${still}" height="${height}">`,
-      `<animate attributeName="width" dur="${total}ms" repeatCount="indefinite" calcMode="discrete" keyTimes="${keyTimes}" values="${values}"/>`,
-      '</rect></clipPath>'
-    )
-    lines.push(
-      `<text x="${x}" y="${height / 2 + size * 0.35}" clip-path="url(#t${i})" class="f-heading" font-family="'Geist Mono'" font-size="${size}" font-weight="500">${escape(title)}</text>`
-    )
-  })
-
-  return svg({
-    width,
-    height,
-    title: TITLES.join(' · '),
-    body: [themeStyle({ withFont: true }), `<defs>${clips.join('')}</defs>`, ...lines].join('')
-  })
-}
-
 /** The site's primary button: solid ink, square, with the icon in a divided cell. */
 function siteButton({ label }) {
   const height = 44
@@ -224,7 +145,6 @@ function iconButton({ title, path }) {
 await mkdir(OUT, { recursive: true })
 
 const files = [
-  ['typed-heading.svg', typedHeading()],
   [`button-${SITE_BUTTON.slug}.svg`, siteButton(SITE_BUTTON)],
   ...ICON_BUTTONS.map(item => [`button-${item.slug}.svg`, iconButton(item)])
 ]
